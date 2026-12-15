@@ -1,1 +1,102 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeghLabs AI Model Tester</title><style>body{font-family:system-ui;background:#07122e;color:#fff;margin:0;padding:24px}.wrap{max-width:760px;margin:auto}input,button{width:100%;padding:13px;margin:7px 0;border-radius:11px;border:0;font-size:15px;box-sizing:border-box}button{background:#0ea5b7;color:#fff;font-weight:800;cursor:pointer}pre{background:rgba(255,255,255,.1);padding:16px;border-radius:12px;white-space:pre-wrap}</style></head><body><div class="wrap"><h1>🧪 MeghLabs AI Model Tester</h1><p>Test any OpenAI-compatible AI API. Key stays in your browser.</p><input id="url" value="https://api.groq.com/openai/v1/chat/completions"><input id="key" type="password" placeholder="API key"><input id="model" placeholder="Model name"><button onclick="test()">Test Model</button><pre id="out">Result will show here: Passed / Failed / Needs review</pre></div><script>async function test(){const out=document.getElementById('out');out.textContent='Testing...';try{const r=await fetch(document.getElementById('url').value,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+document.getElementById('key').value},body:JSON.stringify({model:document.getElementById('model').value,messages:[{role:'user',content:'Reply only: OK'}]})});const d=await r.json();const txt=d.choices?.[0]?.message?.content||'';out.textContent=(r.ok&&txt?'✅ Passed':'⚠️ Needs review')+'\nStatus: '+r.status+'\nReply: '+(txt||JSON.stringify(d).slice(0,500))}catch(e){out.textContent='❌ Failed\n'+e.message}}</script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MeghLabs AI Model Tester</title>
+<style>
+body{font-family:system-ui;background:#07122e;color:#fff;margin:0;padding:24px}
+.wrap{max-width:760px;margin:auto}
+input,button,select,textarea{width:100%;padding:13px;margin:7px 0;border-radius:11px;border:0;font-size:15px;box-sizing:border-box}
+button{background:#0ea5b7;color:#fff;font-weight:800;cursor:pointer}
+button.alt{background:#123a8a}
+pre{background:rgba(255,255,255,.1);padding:16px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
+label{display:block;margin:6px 0}label input{width:auto}
+</style></head><body><div class="wrap">
+<h1>🧪 MeghLabs AI Model Tester</h1>
+<p>Test any OpenAI-compatible AI API. Your key stays in your browser.</p>
+<select id="preset" onchange="preset()">
+<option value="groq">Groq</option>
+<option value="openrouter">OpenRouter</option>
+<option value="openai">OpenAI</option>
+<option value="cerebras">Cerebras</option>
+<option value="together">Together</option>
+<option value="custom">Custom</option>
+</select>
+<input id="url" value="https://api.groq.com/openai/v1/chat/completions">
+<input id="key" type="password" placeholder="API key">
+<label><input type="checkbox" id="savekey"> Save key in this browser</label>
+<input id="model" placeholder="Model name">
+<textarea id="prompt" rows="2">Reply only: OK</textarea>
+<button onclick="test()">Test Model</button>
+<button class="alt" onclick="clearHistory()">Clear history</button>
+<pre id="out">Result will show here: Passed / Failed / Needs review</pre>
+<h3>Last tests</h3>
+<pre id="history">No test yet.</pre>
+</div>
+<script>
+const PRESETS={
+ groq:['https://api.groq.com/openai/v1/chat/completions','openai/gpt-oss-120b'],
+ openrouter:['https://openrouter.ai/api/v1/chat/completions',''],
+ openai:['https://api.openai.com/v1/chat/completions','gpt-4o-mini'],
+ cerebras:['https://api.cerebras.ai/v1/chat/completions',''],
+ together:['https://api.together.xyz/v1/chat/completions',''],
+ custom:['','']
+};
+function preset(){
+  const p=PRESETS[document.getElementById('preset').value];
+  if(p[0])document.getElementById('url').value=p[0];
+  if(p[1])document.getElementById('model').value=p[1];
+}
+function hint(status){
+  if(status===401||status===403)return 'Key is wrong or has no permission.';
+  if(status===404)return 'URL or model name is wrong.';
+  if(status===429)return 'Too many requests. Wait a little and try again.';
+  return '';
+}
+function showHistory(){
+  let h=[];try{h=JSON.parse(localStorage.getItem('megh-tester-history')||'[]');}catch(e){}
+  document.getElementById('history').textContent=h.length?h.map(x=>x.time+'  '+x.result+'  '+x.model+'  '+x.ms+' ms').join('\n'):'No test yet.';
+}
+function clearHistory(){try{localStorage.removeItem('megh-tester-history');}catch(e){}showHistory();}
+async function test(){
+  const out=document.getElementById('out');
+  const url=document.getElementById('url').value.trim();
+  const key=document.getElementById('key').value.trim();
+  const model=document.getElementById('model').value.trim();
+  const prompt=document.getElementById('prompt').value.trim()||'Reply only: OK';
+  if(!url||!model){out.textContent='❌ Failed\nWrite the URL and model name first.';return;}
+  try{
+    localStorage.setItem('megh-tester-url',url);
+    localStorage.setItem('megh-tester-model',model);
+    if(document.getElementById('savekey').checked)localStorage.setItem('megh-tester-key',key);
+    else localStorage.removeItem('megh-tester-key');
+  }catch(e){}
+  out.textContent='Testing...';
+  const t0=Date.now();
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
+      body:JSON.stringify({model:model,messages:[{role:'user',content:prompt}]})});
+    const ms=Date.now()-t0;
+    const d=await r.json().catch(()=>({}));
+    const txt=(d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||'';
+    const result=(r.ok&&txt)?'✅ Passed':'⚠️ Needs review';
+    out.textContent=result+'\nStatus: '+r.status+'\nTime: '+ms+' ms'+(hint(r.status)?'\n'+hint(r.status):'')+'\nReply: '+(txt||JSON.stringify(d).slice(0,500));
+    saveHist(result,model,ms);
+  }catch(e){
+    const ms=Date.now()-t0;
+    out.textContent='❌ Failed\nTime: '+ms+' ms\n'+e.message+'\nCheck internet, URL, and whether the provider allows browser calls (CORS).';
+    saveHist('❌ Failed',model,ms);
+  }
+}
+function saveHist(result,model,ms){
+  let h=[];try{h=JSON.parse(localStorage.getItem('megh-tester-history')||'[]');}catch(e){}
+  h.unshift({time:new Date().toLocaleString(),result:result,model:model,ms:ms});
+  h=h.slice(0,10);
+  try{localStorage.setItem('megh-tester-history',JSON.stringify(h));}catch(e){}
+  showHistory();
+}
+try{
+  const u=localStorage.getItem('megh-tester-url');if(u)document.getElementById('url').value=u;
+  const m=localStorage.getItem('megh-tester-model');if(m)document.getElementById('model').value=m;
+  const k=localStorage.getItem('megh-tester-key');if(k){document.getElementById('key').value=k;document.getElementById('savekey').checked=true;}
+}catch(e){}
+showHistory();
+</script></body></html>
